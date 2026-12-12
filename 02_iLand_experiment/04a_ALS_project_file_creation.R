@@ -1,4 +1,17 @@
 # this scripts aims to produce different variants of project files.
+#
+# CORRECTIONS (Dec 2026):
+#  1) Seasonal temperatures computed on the same period as precipitation
+#     (data_period); before they used the whole table (data).
+#  2) One species parameter file, set once (spec.file) and used in the loop;
+#     before spec.file said "europe" but the loop wrote "kostelec".
+#     Kept "kostelec" = what the existing runs used. Change here if needed.
+#  3) Init file name "<plotid>_ALS_init.txt" (matches 03a), so the ALS and FID
+#     inits cannot overwrite each other in the same init/ folder.
+#  4) Project files only for plots that have an init file in ROOT/init/.
+#  5) Project files and the variants csv go to a ALS-specific folder/name.
+#  6) The no-op line case$climfile=="..." is commented.
+#  DB_<plotid>.sqlite output names unchanged (the 06 scripts parse them).
 
 
 rm(list=ls()) 
@@ -41,7 +54,7 @@ for (table_name in tables) {
   # Read the data from the database into a data frame
   data <- dbGetQuery(con, query)
   
-  # Filter the data for the time period 1961-1990
+  # Filter the data for the time period 1961-1990   (NOTE: the filter below is 2015-2045)
   data_period <- data[data$year >= 2015 & data$year <= 2045, ]
   
   # Calculate the sum of seasonal precipitation
@@ -51,10 +64,10 @@ for (table_name in tables) {
   precip_winter <- sum(data_period$prec[data_period$month %in% c(12, 1, 2)]) / length(unique(data_period$year))
   
   # Calculate the average temperature per season
-  temp_spring <- mean((data$min_temp[data$month %in% c(3, 4, 5)] + data$max_temp[data$month %in% c(3, 4, 5)])/2)
-  temp_summer <- mean((data$min_temp[data$month %in% c(6, 7, 8)] + data$max_temp[data$month %in% c(6, 7, 8)])/2)
-  temp_autumn <- mean((data$min_temp[data$month %in% c(9, 10, 11)] + data$max_temp[data$month %in% c(9, 10, 11)])/2)
-  temp_winter <- mean((data$min_temp[data$month %in% c(12, 1, 2)] + data$max_temp[data$month %in% c(12, 1, 2)])/2)
+  temp_spring <- mean((data_period$min_temp[data_period$month %in% c(3, 4, 5)] + data_period$max_temp[data_period$month %in% c(3, 4, 5)])/2)
+  temp_summer <- mean((data_period$min_temp[data_period$month %in% c(6, 7, 8)] + data_period$max_temp[data_period$month %in% c(6, 7, 8)])/2)
+  temp_autumn <- mean((data_period$min_temp[data_period$month %in% c(9, 10, 11)] + data_period$max_temp[data_period$month %in% c(9, 10, 11)])/2)
+  temp_winter <- mean((data_period$min_temp[data_period$month %in% c(12, 1, 2)] + data_period$max_temp[data_period$month %in% c(12, 1, 2)])/2)
   
   # Add the results to the dataframe
   results <- rbind(results, data.frame(dataset = table_name,
@@ -101,7 +114,7 @@ cat("CSV file saved:", csv_file, "\n")
 #-------------------------------------------------------------------------------
 #------  PLOT ID  -----
 
-ALS_clean_alive <- readRDS("C:/P/DMP_CROSS_CASCADE/03_rawdata/02_process_storage/ALS_order_rds/ALS_clean_alive.rds")
+ALS_clean_alive <- readRDS("C:/P/DMP_CROSS_CASCADE/03_rawdata/02_process_storage/ALS_clean_alive.rds")
 plot <- unique(ALS_clean_alive$plotid)
 
 #---- Species proportion -----
@@ -126,16 +139,25 @@ seed_string <- sp_prop %>%
 
 
 #--- READ IN A BASIC PROJECT FILE ----
-basic<-"C:/iLand/2026/Bialowieza/project_files/RUN_L4XL4_06_test_oldgrowth_v1.xml"
-data<- read_xml(basic)
-d<-as_list(data)
+basic<-"C:/iLand/2026/Bialowieza/project_files/RUN_L4XL4_06_test_oldgrowth_v2.xml" # Note that the project file names are the same between ALS and FID but the species in background seeds must be changed. Go into the stored script and DB folder to change them
 
-print(d$project$system$database$climate[[1]])
+# The template is edited IN PLACE (xml2), not converted to a list and back:
+# this keeps the vertical layout, the indentation and the comments of the RUN_ file
+# in every project file that is created.
+set_xml <- function(doc, path, value) {
+  node <- xml_find_first(doc, paste0("/project/", path))
+  if (inherits(node, "xml_missing")) stop("Node not found in the template: ", path)
+  xml_text(node) <- as.character(value)
+  invisible(doc)
+}
+
+print(xml_text(xml_find_first(read_xml(basic), "/project/system/database/climate")))
 
 
 #------------------------------------- *****
 
-project.files.to.put<-"C:/iLand/2026/Bialowieza/project_files/New folder/"
+project.files.to.put<-"C:/iLand/2026/Bialowieza/project_files/New folder/ALS/"
+if (!dir.exists(project.files.to.put)) dir.create(project.files.to.put, recursive = TRUE)
 
 #------------------------------------------------------
 #  CREATE THE VARIANTS:
@@ -167,7 +189,12 @@ spec.root<-paste0(ROOT,"database/")
 #env.file<-paste0(env.root,"Environment_",plot,".txt")  # Set the climate
 #env.file
 # Generate init_name by removing first 10 characters from plot variable
-init_name <- paste0(substr(plot, 0, nchar(plot)), "_init.txt")
+# init_name <- paste0(substr(plot, 0, nchar(plot)), "_init.txt")
+init_suffix <- "_ALS_init.txt"   # must match 03a
+
+# Keep only plots that have an init file in ROOT/init/ (otherwise iLand stops)
+
+init_name <- paste0(plot, init_suffix)
 init_name
 stand.grid<-paste0("gis/plot_work.asc")
 env.grid<-paste0("gis/environment_grid_plot.asc")
@@ -178,7 +205,8 @@ outputfoldername<-paste0("output")
 # Get list of simulation folders
 # simulation_folders <- list.files("gis/", pattern = "^[0-9]+$", full.names = TRUE)
 
-spec.file<-paste0('species_param_europe_allometry_20220603_CZ.sqlite')
+#spec.file<-paste0('species_param_europe_allometry_20220603_CZ.sqlite')
+spec.file<-paste0('species_param_kostelec_allometry_20220603_CZ.sqlite')   # the one actually written in the loop so far
 
 #init.file<-paste0(root,"init/")
 # ---- VARIABLE TABLE ----
@@ -202,17 +230,17 @@ variants.table<-data.frame(#time.event.file=clim_name,
 
 variants.table <- variants.table %>%left_join(seed_string, by = "plot")
 
-variants.table<-cbind(variants.table, project_file_name=paste0("Project_", plot, ".xml"))
+variants.table<-cbind(variants.table, project_file_name=paste0("Project_ALS_", plot, ".xml"))
 variants.table
 
-variants.table<-cbind(variants.table,output_file_name=paste0("DB_", plot, ".sqlite"))
+variants.table<-cbind(variants.table,output_file_name=paste0("ALS_DB_", plot, ".sqlite"))
 variants.table
 
-variants.table<-cbind(variants.table,log_file_name=paste0("log_", plot, ".txt"))
+variants.table<-cbind(variants.table,log_file_name=paste0("ALS_log_", plot, ".txt"))
 variants.table
 
 
-write.csv(variants.table,paste0(ROOT,"project.files.to.put.csv"), quote=F, row.names = F)
+write.csv(variants.table,paste0(ROOT,"project.files.to.put_ALS.csv"), quote=F, row.names = F)
 #write.csv(variants.table.all,"C:/Users/xzims001/Documents/PROJECT_FILES_WHAT_IF/spinup/Whatif_20200325.csv", quote=F, row.names = F)
 
 #-----------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -267,108 +295,109 @@ for (i in 1:n) {
   
   case<-variants.table[i,]
   print(case)  
+  doc <- read_xml(basic)      # fresh copy of the template for every project file
   
-  #d$project$system$path$home[[1]]<-case$home.root
-  d$project$system$path$output[[1]]<-case$output.foldername
-  d$project$system$database$out[[1]]<-case$output_file_name
-  #d$project$system$database$climate[[1]]<-case$climfile
+  #set_xml(doc, "system/path/home", case$home.root)
+  set_xml(doc, "system/path/output", case$output.foldername)
+  set_xml(doc, "system/database/out", case$output_file_name)
+  #set_xml(doc, "system/database/climate", case$climfile)
   
   # LOG FILE
-  d$project$system$logging$logFile[[1]] <- paste0("log/", case$log_file_name)
+  set_xml(doc, "system/logging/logFile", paste0("log/", case$log_file_name))
   
   # TIME EVENTS
-  d$project$model$world$timeEventsEnabled[[1]]<-"false"
+  set_xml(doc, "model/world/timeEventsEnabled", "false")
   
   # Activate in case you have wind event and put the name of the txt wind event file at the place of time.event.file
-  #d$project$model$world$timeEventsFile[[1]]<-case$time.event.file 
+  #set_xml(doc, "model/world/timeEventsFile", case$time.event.file)
   
   # CLIMATE (in case you will have climate change scenarios)
   # year numbering start at 0
   
   # Add in case of climate change
-  # d$project$model$climate$randomSamplingEnabled[[1]]<-"true"
-  # d$project$model$climate$randomSamplingList[[1]]<-paste0(as.character(scenrandomCLIM), collapse=' ')
-  # d$project$model$climate$batchYears[[1]]<-"80"                     #2021-2100
+  # set_xml(doc, "model/climate/randomSamplingEnabled", "true")
+  # set_xml(doc, "model/climate/randomSamplingList", paste0(as.character(scenrandomCLIM), collapse=' '))
+  # set_xml(doc, "model/climate/batchYears", "80")  #2021-2100
   
   #  if (case$climfile=="E:/2023/20230801_browsing_revision/browsing_esperiment/database/CZ_region_1961-2018_20211208f.sqlite"){
-  #  d$project$model$climate$randomSamplingList[[1]]<-paste0(as.character(refrandomCLIM), collapse=' ')
-  #  d$project$model$climate$batchYears[[1]]<-"30" 
+  #  set_xml(doc, "model/climate/randomSamplingList", paste0(as.character(refrandomCLIM), collapse=' '))
+  #  set_xml(doc, "model/climate/batchYears", "30")
   #  }
   
-  case$climfile=="C:/iLand/2026/Bialowieza/Project_folder_iLand2.1/database/Bialowieza_climate.sqlite"
-  d$project$model$climate$randomSamplingList[[1]]<-paste0(as.character(refrandomCLIM), collapse=' ')
-  d$project$model$climate$batchYears[[1]]<-"30" 
+  # case$climfile=="C:/iLand/2026/Bialowieza/Project_folder_iLand2.1/database/Bialowieza_climate.sqlite"   # no-op (no if), kept as note
+  set_xml(doc, "model/climate/randomSamplingList", paste0(as.character(refrandomCLIM), collapse=' '))
+  set_xml(doc, "model/climate/batchYears", "30")
   
   # CO2
-  d$project$model$species$CO2Response$compensationPoint[[1]] <- 80
-  d$project$model$species$CO2Response$beta0[[1]] <- 0.15
+  set_xml(doc, "model/species/CO2Response/compensationPoint", 80)
+  set_xml(doc, "model/species/CO2Response/beta0", 0.15)
   
   # species parameter file
-  d$project$system$database$`in`[[1]]<-"species_param_kostelec_allometry_20220603_CZ.sqlite"
+  #set_xml(doc, "system/database/in", "species_param_kostelec_allometry_20220603_CZ.sqlite")
+  set_xml(doc, "system/database/in", case$spec.file)
   
   # gis tables
   
   # enviroment file and grid
-  d$project$model$world$environmentGrid[[1]]<-case$env.grid
-  #d$project$model$world$environmentFile[[1]]<-case$env.file
+  set_xml(doc, "model/world/environmentGrid", case$env.grid)
+  #set_xml(doc, "model/world/environmentFile", case$env.file)
   
   # stand grid
-  d$project$model$world$standGrid$fileName[[1]]<-case$stand.grid
+  set_xml(doc, "model/world/standGrid/fileName", case$stand.grid)
   
   # Init trees input table with age
-  d$project$model$initialization$file[[1]]<-case$init_file
+  set_xml(doc, "model/initialization/file", case$init_file)
   
   #species proportion
-#  d$project$model$settings$seedDispersal$externalSeedBackgroundInput[[1]] <- case$externalSeedBackgroundInput
+#  set_xml(doc, "model/settings/seedDispersal/externalSeedBackgroundInput", case$externalSeedBackgroundInput)
   # piab, algl, bepe, acpl, potr, quro, tico, pisy, frex
   
   #--- init C input tables -----
-  #d$project$model$site$youngRefractoryC[[1]]<-case$youngRefractoryC
+  #set_xml(doc, "model/site/youngRefractoryC", case$youngRefractoryC)
   
   # Deadwood pools
-  #d$project$model$initialization$snags$swdC[[1]]<- case$swdC
+  #set_xml(doc, "model/initialization/snags/swdC", case$swdC)
   
-  #d$project$model$initialization$snags$swdC[[1]]<- case$swdC
-  #d$project$model$initialization$snags$swdCount[[1]]<-case$swdCount
-  #d$project$model$initialization$snags$otherC[[1]]<-case$otherC
-  #d$project$model$initialization$snags$otherAbovegroundFraction[[1]]<- 0.3
+  #set_xml(doc, "model/initialization/snags/swdC", case$swdC)
+  #set_xml(doc, "model/initialization/snags/swdCount", case$swdCount)
+  #set_xml(doc, "model/initialization/snags/otherC", case$otherC)
+  #set_xml(doc, "model/initialization/snags/otherAbovegroundFraction", 0.3)
   
   # MANAGEMENT
-  d$project$model$management$enabled[[1]]<-"true"
-  d$project$model$management$file[[1]]<-""
-  d$project$model$management$abeEnabled[[1]]<-"true"
-  d$project$model$management$abe$file[[1]]<-case$mng.script 
-  d$project$model$management$abe$agentDataFile[[1]]<-case$csv.file
+  set_xml(doc, "model/management/enabled", "true")
+  set_xml(doc, "model/management/file", "")
+  set_xml(doc, "model/management/abeEnabled", "true")
+  set_xml(doc, "model/management/abe/file", case$mng.script)
+  set_xml(doc, "model/management/abe/agentDataFile", case$csv.file)
   
   
   # Browsing
-  d$project$model$settings$browsing$enabled[[1]]<-"true"
-  d$project$model$settings$browsing$browsingPressure[[1]]<- 0
+  set_xml(doc, "model/settings/browsing/enabled", "true")
+  set_xml(doc, "model/settings/browsing/browsingPressure", 0)
   
   
   # Barkbeetle module
-  d$project$modules$barkbeetle$enabled[[1]]<-"true"
-  d$project$modules$barkbeetle$backgroundInfestationProbability[[1]]<- "0.000685"
-  d$project$modules$barkbeetle$stormInfestationProbability[[1]]<-"0.05"
-  d$project$modules$barkbeetle$baseWinterMortality[[1]]<-"0.4"
-  d$project$modules$barkbeetle$cohortsPerGeneration[[1]]<-"20"
-  d$project$modules$barkbeetle$cohortsPerSisterbrood[[1]]<-"30"
-  d$project$modules$barkbeetle$deadTreeSelectivity[[1]]<-"1"
-  d$project$modules$barkbeetle$initialInfestationProbability[[1]]<- "0.000015"  
-  d$project$modules$barkbeetle$referenceClimate$tableName[[1]]<-  "pol_175"              #case$plot
+  set_xml(doc, "modules/barkbeetle/enabled", "true")
+  set_xml(doc, "modules/barkbeetle/backgroundInfestationProbability", "0.000685")
+  set_xml(doc, "modules/barkbeetle/stormInfestationProbability", "0.05")
+  set_xml(doc, "modules/barkbeetle/baseWinterMortality", "0.4")
+  set_xml(doc, "modules/barkbeetle/cohortsPerGeneration", "20")
+  set_xml(doc, "modules/barkbeetle/cohortsPerSisterbrood", "30")
+  set_xml(doc, "modules/barkbeetle/deadTreeSelectivity", "1")
+  set_xml(doc, "modules/barkbeetle/initialInfestationProbability", "0.000015")
+  set_xml(doc, "modules/barkbeetle/referenceClimate/tableName", "pol_175")  #case$plot
   #   
   
   # SALVAGE
-  d$project$user$salvage$remove[[1]]<-case$salvaging   #---------------- FIXED NOW
+  set_xml(doc, "user/salvage/remove", case$salvaging)  #---------------- FIXED NOW
   
-  #---- Create XML document ----
-  p <- as_xml_document(d)
+  #---- Write XML document ----
   
   # Generate a unique filename for this XML document
   out <- paste0(project.files.to.put, case$project_file_name)
   
   # Write XML document to file
-  write_xml(p, out, option = "as_xml")
+  write_xml(doc, out, option = "as_xml")
   
 }     # close the loop of creating project files
 

@@ -1,3 +1,5 @@
+# Run before the 6a script it's a prerequisite 
+
 library(tidyverse)
 
 species_to_remove <- c("piab", "pisy", "abal", "lade", "psme", "pini", "pice")

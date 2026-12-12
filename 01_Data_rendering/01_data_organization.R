@@ -49,7 +49,7 @@ species_ref <- tribble(
   "BRZB", "Betula pendula", "bepe",
   "BRZO", "Betula pubescens", "bepu",
   "CZZ", "Prunus serotina", "prse",
-  "DB", "Quercus species", "qupe",
+  "DB", "Quercus species", "quro",
   "DBB", "Quercus petraea", "qupe",
   "DBS", "Quercus robur", "quro",
   "GB", "Carpinus betulus", "cabe",
@@ -61,7 +61,7 @@ species_ref <- tribble(
   "KLZ", "Acer platanoides", "acpl",
   "LESZCZ", "Corylus avellana", "coav",
   "LP", "Tilia cordata", "tico",
-  "LPD", "Tilia petiolaris", "tipl",
+  "LPD", "Tilia petiolaris", "tipl", # here I gave the Tilia platiphyllus but in the ALS are all Tilia cordata!!
   "OL", "Alnus glutinosa", "algl",
   "SL", "Prunus spinosa", "prse",
   "OS", "Populus tremula", "potr",
@@ -94,12 +94,39 @@ FID_2022 <- FID_2022 %>%
   left_join(species_ref, by = "sp_ibl") %>%
   relocate(sp_ibl, sp_name, species, .after = sp_ibl)
 
+#-------------------------------------------------------------------------------
+# Harmonize FID 2022 with 2015/2019
+# dbh = 0 marks trees below breast height (NA in 2015/2019)
+FID_2022 <- FID_2022 %>% mutate(dbh = na_if(dbh, 0))
+
+#    2022 coordinates are displaced (0-2.8 m, median 1.9 m) vs 2015/2019:
+#    use the 2015/2019 position for trees linked by plotid + treeid,
+#    unless dbh decreased > 5 cm (likely ID mismatch)
+FID_2015_2019_xy <- FID_2015_2019 %>%
+  select(plotid, treeid, x_2015_2019 = x, y_2015_2019 = y, dbh2019)
+
+FID_2022 <- FID_2022 %>%
+  left_join(FID_2015_2019_xy, by = c("plotid", "treeid")) %>%
+  mutate(xy_from_2015_2019 = !is.na(x_2015_2019) &
+           !(!is.na(dbh2019) & !is.na(dbh) & dbh - dbh2019 < -50),
+         x = if_else(xy_from_2015_2019, x_2015_2019, x),
+         y = if_else(xy_from_2015_2019, y_2015_2019, y)) %>%
+  select(-x_2015_2019, -y_2015_2019, -dbh2019)
+
+# 3) Heights with a missing decimal point in 2022 (7 trees, e.g. 3306 -> 33.06, 89 -> 8.9)
+#    no tree in the dataset exceeds 50 m
+FID_2022 <- FID_2022 %>%
+  mutate(h_corrected = !is.na(h) & h > 50,
+         h = case_when(h > 1000 ~ h / 100,
+                       h > 50   ~ h / 10,
+                       TRUE     ~ h))
+
 # Check the species codes for iLand
 species <- unique(FID_2022$sp_name)
 species_iland <- unique(FID_2022$species)
 
 #-------------------------------------------------------------------------------
-# split the dead and alive trees in 0 - 1 dead/alive 2015_2019
+# split the dead and alive trees in 0 - 1 dead/alive 2015_2019                   code legend (sc = spike-top; z = alive; zz = alive broken; s = dry; sz = dry broken; p = stump)
 FID_2015_2019_D <- FID_2015_2019 %>%
   mutate(dead2015 = ifelse(cond2015 %in% c("SC", "Z", "ZZ"), 0, 1),
          dead2019 = ifelse(cond2019 %in% c("SC", "Z", "ZZ"), 0, 1))
@@ -124,10 +151,90 @@ df_alive_2022 <- FID_2022_D %>% filter(dead2022 == 0)
 df_dead_2022  <- FID_2022_D %>% filter(dead2022 == 1)
 
 #-------------------------------------------------------------------------------
-# Create two separate df 2015 - 2019 & alive - dead
+# Create two separate df 2015 - 2019
 FID_2015 <- long_df %>% filter(year == "2015") %>% select(-year)
 FID_2019 <- long_df %>% filter(year == "2019") %>% select(-year)
 
+#-------------------------------------------------------------------------------
+# Remove NA rows in split dfs (trees not present in that year)
+FID_2015 <- FID_2015 %>% filter(!is.na(cond))
+FID_2019 <- FID_2019 %>% filter(!is.na(cond))
+
+#-------------------------------------------------------------------------------
+
+#-------------------------------------------------------------------------------
+# Impute missing h and dbh for ALIVE trees 
+alive_codes <- c("SC", "Z", "ZZ")
+min_n_fit   <- 10
+proxy_sp    <- c(qupe = "quro", acps = "acpl", coav = "saca")                   #   (qupe -> quro, acps -> acpl, coav -> saca), otherwise the pooled curve
+
+# Naslund H-D curve per species: h = 1.3 + (d / (a + b*d))^2
+fit_naslund <- function(df) {
+  df <- df %>% filter(!is.na(dbh), !is.na(h), dbh > 0, h > 1.3) %>%
+    mutate(d = dbh / 10, yy = d / sqrt(h - 1.3))                                #   linear form: d / sqrt(h - 1.3) = a + b*d   (d in cm; FID dbh is in mm)
+  if (nrow(df) < min_n_fit) return(c(a = NA_real_, b = NA_real_))
+  cf <- coef(lm(yy ~ d, data = df))
+  c(a = unname(cf[1]), b = unname(cf[2]))
+}
+
+impute_hd <- function(df, label = "") {
+  fit_df <- df %>% filter(cond == "Z")                                          #   fitted on intact trees only (Z): ZZ (broken) and SC (spike-top) have reduced heights
+  pooled <- fit_naslund(fit_df)
+  coefs  <- fit_df %>% filter(!is.na(species)) %>%
+    group_by(species) %>%
+    group_modify(~ as_tibble(as.list(fit_naslund(.x)))) %>%
+    ungroup()
+  
+  # Rare species without their own curve: use the curve of the closest species  
+  for (sp in names(proxy_sp)) {                                                 
+    own <- coefs %>% filter(species == sp, !is.na(a))                           
+    ref <- coefs %>% filter(species == proxy_sp[[sp]], !is.na(a))               
+    if (nrow(own) == 0 && nrow(ref) == 1) {                                     
+      coefs <- coefs %>% filter(species != sp) %>%                              
+        bind_rows(tibble(species = sp, a = ref$a, b = ref$b))                   
+    }                                                                           
+  }                                                                             
+  
+  
+  small  <- fit_df %>% filter(!is.na(dbh), !is.na(h), dbh > 0, h < 4)
+  sm     <- coef(lm(log(dbh) ~ log(h), data = small))
+  
+  cat("\n---", label, "--- pooled a =", round(pooled[["a"]], 3), " b =", round(pooled[["b"]], 3),
+      " | small trees: dbh = exp(", round(sm[1], 3), ") * h^", round(sm[2], 3), "\n")
+  print(coefs, n = Inf)
+  
+  #   species with < 10 complete trees use the pooled curve
+  #   Trees with h <= 1.3 m have no dbh at breast height: dbh from a pooled
+  #   power model dbh = c * h^k fitted on small trees (h < 4 m), minimum 1 mm
+  
+  df %>%
+    left_join(coefs, by = "species") %>%
+    mutate(
+      a = coalesce(a, pooled[["a"]]),
+      b = coalesce(b, pooled[["b"]]),
+      is_alive    = cond %in% alive_codes,
+      # height from dbh
+      h_new       = 1.3 + ((dbh / 10) / (a + b * dbh / 10))^2,
+      h_imputed   = is_alive & is.na(h) & !is.na(dbh) & is.finite(h_new),
+      h           = if_else(h_imputed, round(h_new, 2), h),
+      # dbh from height (Naslund above 1.3 m, small-tree model below)
+      s           = sqrt(pmax(h - 1.3, 0)),
+      d_curve     = 10 * a * s / (1 - b * s),
+      d_small     = pmax(1, exp(sm[[1]]) * h^sm[[2]]),
+      d_new       = if_else(h > 1.3 & is.finite(d_curve) & d_curve > 0, d_curve, d_small),
+      dbh_imputed = is_alive & is.na(dbh) & !is.na(h) & is.finite(d_new),
+      #   Flags h_imputed / dbh_imputed keep track of the imputed values
+      dbh         = if_else(dbh_imputed, round(d_new, 0), dbh)
+    ) %>%
+    select(-a, -b, -is_alive, -h_new, -s, -d_curve, -d_small, -d_new)
+}
+
+FID_2015   <- impute_hd(FID_2015,   "FID 2015")
+FID_2019   <- impute_hd(FID_2019,   "FID 2019")
+FID_2022_D <- impute_hd(FID_2022_D, "FID 2022")
+
+#-------------------------------------------------------------------------------
+# Create two separate df alive - dead 2015 - 2019
 FID_2015_alive <- FID_2015 %>% filter(cond %in% c("SC","Z", "ZZ"))
 FID_2015_dead  <- FID_2015 %>% filter(!(cond %in% c("SC","Z", "ZZ")))
 
@@ -183,7 +290,6 @@ setdiff(unique(FID_2022$plotid), unique(FID_2015$plotid))
 # FID 2019 vs 2022 differences
 setdiff(unique(FID_2019$plotid), unique(FID_2022$plotid))
 setdiff(unique(FID_2022$plotid), unique(FID_2019$plotid))
-
 
 
 #2------------------------------------------------------------------------------
@@ -341,7 +447,10 @@ ALS_2015 <- ALS_2015 %>%
     plotid = plot_id,
     treeid = tree_id
   ) %>%
-  select(plotid, treeid, x, y, species, dbh, h, dead)
+  dplyr::select(plotid, treeid, x, y, species, dbh, h, dead)
+
+# Round ALS height to 2 decimals (same precision as the field data)
+ALS_2015 <- ALS_2015 %>% mutate(h = round(h, 2))
 
 head(ALS_2015)
 str(ALS_2015)

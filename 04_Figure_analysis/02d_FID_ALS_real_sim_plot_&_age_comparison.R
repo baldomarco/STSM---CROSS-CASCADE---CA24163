@@ -32,8 +32,8 @@ one_ha_list           <- readRDS(one_ha_list_path)
 FID_2015_2019_Info_clean <- readRDS(file.path(raw_process_data_path, "FID_2015_2019_Info_clean.rds"))
 
 # simulation, FID_V1 run (adjust scenario if you want ALS_V1 / V2 instead)
-plot_variables_all_FID_V1_FULL <- readRDS(file.path(sim_root, "FID_V1_Full/plot_variables_all_FID_V1_FULL.rds"))
-lnd_scen_FID_V1_FULL            <- readRDS(file.path(sim_root, "FID_V1_Full/lnd_scen_FID_V1_FULL.rds"))
+plot_variables_all_FID_V1_FULL <- readRDS(file.path(sim_root, "FID_V3_Full/plot_variables_all_FID_V3_FULL.rds"))
+lnd_scen_FID_V1_FULL            <- readRDS(file.path(sim_root, "FID_V3_Full/lnd_scen_FID_V3_FULL.rds"))
 
 #===============================================================================
 # --- SANITY CHECKS ----
@@ -505,6 +505,73 @@ if ("volume_m3" %in% names(sim_t0)) {
     ggplot2::theme_bw()
 }
 
+
+#===============================================================================
+# PART D -- SIMULATION vs SOURCE DATA AT t0 (V3): does the initialization
+# reproduce the FID2015 trees in the original 500 m2 circle and in the 1 ha?
+#===============================================================================
+
+plot_id_from_run <- function(x) stringr::str_remove(x, "^(ALS_|FID_)?DB_") %>% stringr::str_remove("\\.sqlite$")
+
+# --- tree table, year 0 only (the full file is huge: filter and free memory) ---
+tree_scen_FID_V3_FULL <- readRDS(file.path(sim_root, "FID_V3_Full/tree_scen_FID_V3_FULL.rds"))
+names(tree_scen_FID_V3_FULL)              # check: x, y, dbh, species, volume_m3
+
+tree_t0 <- tree_scen_FID_V3_FULL %>%
+  dplyr::filter(year == 0) %>%
+  dplyr::mutate(plotid = plot_id_from_run(run))
+rm(tree_scen_FID_V3_FULL); gc()
+
+range(tree_t0$x); range(tree_t0$y)        # must be inside 0-100, otherwise the circle below is wrong
+
+# --- crop to the ORIGINAL 500 m2 circle (centre = 50,50 in both 03a and 03b) ---
+center_xy <- 50
+tree_t0_circle <- tree_t0 %>%
+  dplyr::mutate(dist = sqrt((x - center_xy)^2 + (y - center_xy)^2)) %>%
+  dplyr::filter(dist <= plot_radius_m)
+
+sim_circle_metrics <- tree_t0_circle %>%
+  dplyr::group_by(plotid) %>%
+  dplyr::summarise(n_trees   = dplyr::n(),
+                   ba_total  = sum(pi * (dbh / 200)^2, na.rm = TRUE),   # dbh in cm in the iLand output
+                   volume_m3 = sum(volume_m3, na.rm = TRUE), .groups = "drop")
+
+# FID reference, same footprint, real data (no scaling); volume from column v
+fid_circle_volume <- FID_2015_clean_alive %>%
+  dplyr::filter(dead == 0, !is.na(v)) %>%
+  dplyr::group_by(plotid) %>%
+  dplyr::summarise(volume_m3 = sum(v), .groups = "drop")
+
+n_sim_vs_fid_circle   <- metrics_one_var(sim_circle_metrics, fid_footprint_metrics, "n_trees",   "n_trees",   "sim_V3_t0_vs_FID500m2", "n_trees")
+ba_sim_vs_fid_circle  <- metrics_one_var(sim_circle_metrics, fid_footprint_metrics, "ba_total",  "ba_total",  "sim_V3_t0_vs_FID500m2", "basal_area_m2")
+vol_sim_vs_fid_circle <- metrics_one_var(sim_circle_metrics, fid_circle_volume,     "volume_m3", "volume_m3", "sim_V3_t0_vs_FID500m2", "volume_m3")
+n_sim_vs_fid_circle$summary; ba_sim_vs_fid_circle$summary; vol_sim_vs_fid_circle$summary
+
+# --- whole hectare, same table (simulation vs 1 ha replicated init) ---
+sim_1ha_metrics <- tree_t0 %>%
+  dplyr::group_by(plotid) %>%
+  dplyr::summarise(n_trees = dplyr::n(), volume_m3 = sum(volume_m3, na.rm = TRUE), .groups = "drop")
+
+n_sim_vs_fid1ha   <- metrics_one_var(sim_1ha_metrics, fid1ha_counts, "n_trees",   "n_trees_FID1ha_replicated",     "sim_V3_t0_vs_FID1ha_replicated", "n_trees")
+vol_sim_vs_fid1ha <- metrics_one_var(sim_1ha_metrics, fid1ha_volume, "volume_m3", "volume_m3ha_FID1ha_replicated", "sim_V3_t0_vs_FID1ha_replicated", "volume_m3ha")
+n_sim_vs_fid1ha$summary; vol_sim_vs_fid1ha$summary
+
+# --- scatter plots: simulation (y) vs FID (x) ---
+ggplot2::ggplot(n_sim_vs_fid_circle$table, ggplot2::aes(x = obs, y = pred)) +
+  ggplot2::geom_point(alpha = 0.4) +
+  ggplot2::geom_abline(slope = 1, intercept = 0, color = "red", linetype = "dashed") +
+  ggplot2::labs(title = "N trees in the original 500 m2 circle: simulation t0 (V3) vs FID2015",
+                x = "N trees - FID2015 500 m2", y = "N trees - simulation t0") +
+  ggplot2::theme_bw()
+
+ggplot2::ggplot(vol_sim_vs_fid_circle$table, ggplot2::aes(x = obs, y = pred)) +
+  ggplot2::geom_point(alpha = 0.4) +
+  ggplot2::geom_abline(slope = 1, intercept = 0, color = "red", linetype = "dashed") +
+  ggplot2::labs(title = "Volume in the original 500 m2 circle: simulation t0 (V3) vs FID2015",
+                x = "Volume m3 - FID2015 500 m2", y = "Volume m3 - simulation t0") +
+  ggplot2::theme_bw()
+
+
 #===============================================================================
 # PART E -- AGE CHECK: FID2015 plot-description age vs simulation FID2015 age (t0)
 #===============================================================================
@@ -605,7 +672,8 @@ final_check_summary <- dplyr::bind_rows(
 
 final_check_summary
 
-write.csv(final_check_summary, file.path(table_path, "07_FID_ALS_1ha_volume_age_check_summary.csv"), row.names = FALSE)
-saveRDS(counts_compare,  file.path(table_path, "07_counts_compare.rds"))
-saveRDS(volume_compare,  file.path(table_path, "07_volume_compare.rds"))
-saveRDS(age_compare_result$table, file.path(table_path, "07_age_compare_table.rds"))
+write.csv(final_check_summary, file.path(table_path, "07_20261211_FID_ALS_1ha_volume_age_check_summary.csv"), row.names = FALSE)
+saveRDS(counts_compare,  file.path(table_path, "07_20261211_counts_compare.rds"))
+saveRDS(volume_compare,  file.path(table_path, "07_20261211_volume_compare.rds"))
+saveRDS(age_compare_result$table, file.path(table_path, "07_20261211_age_compare_table.rds"))
+

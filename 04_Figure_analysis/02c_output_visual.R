@@ -206,10 +206,10 @@ for (i in (1:length(database_files)))  {    # We read in the files in the loop. 
   print(H_BA_heterogenity)
   
   # PLOT THE EARLY SPECIES PROPORTION AND THE SHANNON EQUITABILITY INDEX
-  set.panel(3,1)
-  plot(SEI)
-  plot(esp$year,esp$BA)
-  plot(H_BA_heterogenity$year, H_BA_heterogenity$shannon_ba_heterog)
+ # set.panel(3,1)
+ # plot(SEI)
+ # plot(esp$year,esp$BA)
+ # plot(H_BA_heterogenity$year, H_BA_heterogenity$shannon_ba_heterog)
   
   
   
@@ -439,7 +439,7 @@ for (i in (1:length(database_files)))  {    # We read in the files in the loop. 
 }                                                                               # CLOSE THE WHOLE FOR CYCLE
 
 
-# ---- SAVE THE DATA IN RDS ----
+# ---- SAVE THE DATA IN RDS ---- #759
 # Output directory
 dataroot <- "C:/iLand/2026/Bialowieza/RDS/"
 
@@ -448,15 +448,15 @@ if (!dir.exists(dataroot)) {
 }
 
 # Save all aggregated data frames
-saveRDS(abeStand_scen, file.path(dataroot, "abeStand_scen_FID_V2_FULL.rds"))
-saveRDS(lnd_scen, file.path(dataroot, "lnd_scen_FID_V2_FULL.rds"))
-saveRDS(tree_scen, file.path(dataroot, "tree_scen_FID_V2_FULL.rds"))
-saveRDS(stand_scen, file.path(dataroot, "stand_scen_FID_V2_FULL.rds"))
-saveRDS(bb_scen, file.path(dataroot, "bb_scen_FID_V2_FULL.rds"))
-saveRDS(damage.all, file.path(dataroot, "damage_all_FID_V2_FULL.rds"))
-saveRDS(variables.all, file.path(dataroot, "variables_all_FID_V2_FULL.rds"))
-saveRDS(H_BA_heterogenity_scen, file.path(dataroot, "H_BA_heterogenity_scen_FID_V2_FULL.rds"))
-saveRDS(plot_variables_all, file.path(dataroot, "plot_variables_all_FID_V2_FULL.rds"))
+saveRDS(abeStand_scen, file.path(dataroot, "abeStand_scen_ALS_V3_FULL.rds"))
+saveRDS(lnd_scen, file.path(dataroot, "lnd_scen_ALS_V3_FULL.rds"))
+saveRDS(tree_scen, file.path(dataroot, "tree_scen_ALS_V3_FULL.rds"))
+saveRDS(stand_scen, file.path(dataroot, "stand_scen_ALS_V3_FULL.rds"))
+saveRDS(bb_scen, file.path(dataroot, "bb_scen_ALS_V3_FULL.rds"))
+saveRDS(damage.all, file.path(dataroot, "damage_all_ALS_V3_FULL.rds"))
+saveRDS(variables.all, file.path(dataroot, "variables_all_ALS_V3_FULL.rds"))
+saveRDS(H_BA_heterogenity_scen, file.path(dataroot, "H_BA_heterogenity_scen_ALS_V3_FULL.rds"))
+saveRDS(plot_variables_all, file.path(dataroot, "plot_variables_all_ALS_V3_FULL.rds"))
 
 cat("All .rds files saved to:", dataroot, "\n")
 
@@ -474,7 +474,7 @@ library(gridExtra) # To arrange the graphs in a grid
 
 # NEED TO OPEN A PDF WRITER AND GIVE IT THE ROOT, THE NAME, AND THE SIZE
 dataroot <- "C:/iLand/2026/Bialowieza/Figure/"
-pdf(paste0(dataroot, "20260708_FID_V1_16_plots.pdf"), height=8, width=12)
+pdf(paste0(dataroot, "20261211_ALS_V3_plots.pdf"), height=8, width=12)
 
 
 #-------------------------------------------------------------------------------
@@ -520,10 +520,10 @@ g1 <- ggplot(lnd_scen, aes(year, volume_m3, fill=factor(species, levels=new_orde
   geom_area() +
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("Landscape Volume by species")+
-  facet_wrap(~run, ncol=2)+
+  facet_wrap(~run, ncol=45)+
   labs(x = "Year",y="Volume [m3/ha]",fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
-  ylim(0,800)+
+  ylim(0,1500)+
   theme_bw()+
   theme(
     plot.title = element_text(hjust = 0.5),
@@ -539,10 +539,10 @@ ggplot(lnd_scen, aes(x = year, y = volume_m3, fill = factor(species, levels = ne
   geom_bar(stat = "identity") +  # Change from geom_area to geom_bar
   scale_fill_manual(values = cols[new_order_gg], guide = guide_legend(reverse = TRUE)) +
   ggtitle("Landscape Volume by Species") +
-  facet_wrap(~run, ncol = 2) +
+  facet_wrap(~run, ncol = 10) +
   labs(x = "Year", y = "Volume [m3/ha]", fill = "Species") +
   theme(plot.title = element_text(hjust = 0.5)) +
-  ylim(0, 400) +
+  ylim(0, 1500) +
   theme_bw()+
   theme(
     plot.title = element_text(hjust = 0.5),
@@ -565,7 +565,7 @@ lnd_scen2 <- lnd_scen %>% filter(species %in% species.to.keep)
 b1 <- ggplot(data=lnd_scen2, aes(x=year, y=basal_area_m2, color=species)) + 
   geom_line(size=1.2)+
   ggtitle("Basal area by species") +
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   theme(plot.title = element_text(hjust = 0.5))+
   ylab("Basal area [m2/ha]")+  
   theme_bw()+
@@ -584,7 +584,7 @@ g3 <- ggplot(lnd_scen, aes(year, basal_area_m2, fill=factor(species, levels=new_
   geom_area() +
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("Total Basal Area")+
-  facet_wrap(~run, ncol=2)+
+  facet_wrap(~run, ncol=10)+
   labs(x = "Year",y="Basal Area [m2/ha]",fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
   theme_bw()+
@@ -608,7 +608,7 @@ lnd_scen2 <- lnd_scen %>% filter(species %in% species.to.keep)
 b3 <- ggplot(data=lnd_scen2, aes(x=year, y=dbh_avg_cm, color=species)) + 
   geom_line(size=1.2)+
   ggtitle("Avarage DBH by species") +
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   theme(plot.title = element_text(hjust = 0.5))+
   ylab("DBH [cm]")+  
   theme_bw()+
@@ -628,7 +628,7 @@ b3 <- ggplot(data=lnd_scen2, aes(x=year, y=dbh_avg_cm, color=species)) +
 b4 <- ggplot(data=lnd_scen2, aes(x=year, y=count_ha, color=species)) + 
   geom_line(size=1.2)+
   ggtitle("N. individual stems by species") +
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   theme(plot.title = element_text(hjust = 0.5))+
   ylab("Individual stems")+  
   theme_bw()+
@@ -648,7 +648,7 @@ g5 <- ggplot(lnd_scen, aes(x=year, y=count_ha, fill=factor(species, levels=new_o
   geom_area(size=1.2)+
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("N. individual stems by species") +
-  facet_wrap(~run, ncol=2)+
+  facet_wrap(~run, ncol=10)+
   labs(x = "Year",y="Individual Stems", fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
   theme_bw()+
@@ -665,7 +665,7 @@ ggplot(lnd_scen, aes(x = year, y = count_ha, fill = factor(species, levels = new
   geom_bar(stat = "identity") +  # Change from geom_area to geom_bar
   scale_fill_manual(values = cols[new_order_gg], guide = guide_legend(reverse = TRUE)) +
   ggtitle("N. individual stems by species") +
-  facet_wrap(~run, ncol = 4) +
+  facet_wrap(~run, ncol = 10) +
   labs(x = "Year", y = "Individual Stems", fill = "Species") +
   theme(plot.title = element_text(hjust = 0.5)) +
   theme_bw()+
@@ -684,7 +684,7 @@ ggplot(lnd_scen, aes(x = year, y = count_ha, fill = factor(species, levels = new
 b5 <- ggplot(data=lnd_scen2, aes(x=year, y=height_avg_m, color=species)) + 
   geom_line(size=1.2)+
   ggtitle("Avarage Height by species") +
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   theme(plot.title = element_text(hjust = 0.5))+
   ylab("Height [m]")+  
   theme_bw()+
@@ -704,7 +704,7 @@ g8 <- ggplot(lnd_scen, aes(year, total_carbon_kg, fill=factor(species, levels=ne
   geom_area() +
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("Total Carbon in Living Biomass")+
-  facet_wrap(~run, ncol=2)+
+  facet_wrap(~run, ncol=10)+
   labs(x = "Year",y="[kg/ha]",fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
   theme_bw()+
@@ -723,7 +723,7 @@ g9 <- ggplot(lnd_scen, aes(year, LAI, fill=factor(species, levels=new_order_gg))
   geom_area() +
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("LAI index by species")+
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   labs(x = "Year",y="LAI index",fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
   theme_bw()+
@@ -743,7 +743,7 @@ g10 <- ggplot(lnd_scen, aes(year, NPP_kg, fill=factor(species, levels=new_order_
   geom_area() +
   scale_fill_manual(values=cols[new_order_gg], guide=guide_legend(reverse=TRUE))+
   ggtitle("Net Primary Productivity")+
-  facet_wrap(~run, ncol=4)+
+  facet_wrap(~run, ncol=10)+
   labs(x = "Year",y="NPP [kg/ha]",fill = "Species")+
   theme(plot.title = element_text(hjust = 0.5))+
   theme_bw()+
@@ -771,7 +771,7 @@ g10 <- ggplot(lnd_scen, aes(year, NPP_kg, fill=factor(species, levels=new_order_
 
 H.count <- ggplot(variables.all, aes(x=year, y=H.count))+
   geom_line() +
-  facet_wrap(~case, ncol=2)+
+  facet_wrap(~case, ncol=10)+
   ggtitle("Shannon Index on numbers of individuals per species")+
   labs(x = "Year",y="Shannon Index")+
   theme(plot.title = element_text(hjust = 0.5))+
@@ -781,7 +781,7 @@ H.count <- ggplot(variables.all, aes(x=year, y=H.count))+
 
 H.VOL <- ggplot(variables.all, aes(x=year, y=H.VOL))+
   geom_line() +
-  facet_wrap(~case, ncol=2)+
+  facet_wrap(~case, ncol=10)+
   ggtitle("Shannon Index on volume proportion per species")+
   labs(x = "Year",y="Shannon Index")+
   theme(plot.title = element_text(hjust = 0.5))+
@@ -791,7 +791,7 @@ H.VOL <- ggplot(variables.all, aes(x=year, y=H.VOL))+
 
 H.BA <- ggplot(variables.all, aes(x=year, y=H.BA))+
   geom_line() +
-  facet_wrap(~case, ncol=2)+
+  facet_wrap(~case, ncol=10)+
   ggtitle("Shannon Index on basal area per species")+
   labs(x = "Year",y="Shannon Index")+
   theme(plot.title = element_text(hjust = 0.5))+
@@ -825,7 +825,7 @@ plot_long$variable <- factor(
 ggplot(plot_long,
        aes(year, value, colour = run, group = run)) +
   geom_line(linewidth = 1) +
-  facet_wrap(~variable, scales = "free_y", ncol = 3) +
+  facet_wrap(~variable, scales = "free_y", ncol = 10) +
   theme_bw(base_size = 13) +
   theme(
     legend.position = "bottom",
@@ -837,3 +837,4 @@ ggplot(plot_long,
 ########################################################## CLOSE EVERY PLOTs
 
 dev.off()
+

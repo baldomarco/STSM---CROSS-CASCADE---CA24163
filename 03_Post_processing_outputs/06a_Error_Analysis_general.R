@@ -249,7 +249,7 @@ metrics_by_plot <- function(pred_df, obs_df, vars_used){
 # COMPARISON FUNCTION (guards against empty joins)
 #===============================================================================
 
-#compare_sets <- function(pred, obs, label, vars_used = vars_ground_truth){
+compare_sets <- function(pred, obs, label, vars_used = vars_ground_truth){
   
   joined <- dplyr::inner_join(
     pred, obs,
@@ -791,3 +791,4 @@ p_species_volume <- vol_species_all %>%
 
 # Visualize all the plots in one graph
 p_species_volume
+

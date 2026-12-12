@@ -33,9 +33,10 @@ library(GGally)
 library(treemapify)
 
 # Interactive
+library(ggplot2)
 library(plotly)
 library(leaflet)
-install.packages("htmlwidgets")
+# install.packages("htmlwidgets")
 library(htmlwidgets)
 
 # Tables
@@ -374,7 +375,7 @@ sp_status <- FID_2015_clean %>%
   filter(total >= 10)
 
 p_species_heatmap <- sp_status %>%
-  filter(status == "dead") %>%
+  filter(status == "alive") %>%
   mutate(sp_name = fct_reorder(sp_name, prop)) %>%
   ggplot(aes(x = "Mortality", y = sp_name, fill = prop)) +
   geom_tile(color = "white", linewidth = 0.6) +
